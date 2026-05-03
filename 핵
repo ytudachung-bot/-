@@ -1,0 +1,500 @@
+-- 만능 스크립트 [모든 게임 가능]
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+local Window = Rayfield:CreateWindow({
+	Name = "만능 스크립트[모든게임 가능]",
+	LoadingTitle = "스크립트 로딩중...",
+	LoadingSubtitle = "by 스크립트 초보",
+	ConfigurationSaving = {
+		Enabled = true,
+		FolderName = "OPHub",
+		FileName = "Config"
+	},
+	KeySystem = false
+})
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local player = Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local humanoid = character:WaitForChild("Humanoid")
+local hrp = character:WaitForChild("HumanoidRootPart")
+-- 변수들
+local speedValue = 16
+local speedEnabled = false
+local jumpValue = 50
+local jumpEnabled = false
+local infJumpEnabled = false
+local noclipEnabled = false
+local flyEnabled = false
+local flySpeed = 50
+local spinValue = 0
+local spinEnabled = false
+local selectedTool = nil
+local infJumpConn = nil
+local noclipConn = nil
+local spinConn = nil
+local flyBg = nil
+local flyBv = nil
+local flyConnection = nil
+local aimbotEnabled = false
+-- ESP 변수
+local espEnabled = false
+local espDrawings = {}
+-- 캐릭터 리스폰 핸들러 (이전 설정 자동 적용)
+local function onCharacterAdded(newChar)
+	character = newChar
+	humanoid = character:WaitForChild("Humanoid")
+	hrp = character:WaitForChild("HumanoidRootPart")
+	hrp.Anchored = false
+	humanoid.WalkSpeed = speedEnabled and speedValue or 16
+	humanoid.JumpPower = jumpEnabled and jumpValue or 50
+	humanoid.JumpHeight = 7.2
+	humanoid.UseJumpPower = jumpEnabled
+	if noclipEnabled then toggleNoclip(true) end
+	if flyEnabled then toggleFly(true) end
+	if spinEnabled then toggleSpin(true) end
+end
+player.CharacterAdded:Connect(onCharacterAdded)
+-- Infinite Jump
+local function toggleInfJump(value)
+	infJumpEnabled = value
+	if infJumpConn then infJumpConn:Disconnect() end
+	if value then
+		infJumpConn = UserInputService.JumpRequest:Connect(function()
+			if infJumpEnabled then
+				humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+			end
+		end)
+	end
+end
+-- Noclip
+local function toggleNoclip(value)
+	noclipEnabled = value
+	if noclipConn then noclipConn:Disconnect() noclipConn = nil end
+	if value then
+		noclipConn = RunService.Stepped:Connect(function()
+			for _, part in pairs(character:GetDescendants()) do
+				if part:IsA("BasePart") and part.CanCollide and part ~= hrp then
+					part.CanCollide = false
+				end
+			end
+		end)
+		Rayfield:Notify({Title = "Noclip ON", Content = "벽 통과 활성화", Duration = 2})
+	else
+		for _, part in pairs(character:GetDescendants()) do
+			if part:IsA("BasePart") then part.CanCollide = true end
+		end
+		Rayfield:Notify({Title = "Noclip OFF", Content = "충돌 복구됨", Duration = 2})
+	end
+end
+-- Fly + Auto Noclip
+local function toggleFly(value)
+	flyEnabled = value
+	if flyConnection then flyConnection:Disconnect() flyConnection = nil end
+	if flyBg then flyBg:Destroy() flyBg = nil end
+	if flyBv then flyBv:Destroy() flyBv = nil end
+	if not value then
+		humanoid.PlatformStand = false
+		toggleNoclip(false)
+		Rayfield:Notify({Title = "Fly OFF", Content = "착지 완료 (Noclip 자동 OFF)", Duration = 2})
+		return
+	end
+	toggleNoclip(true)
+	flyBg = Instance.new("BodyGyro")
+	flyBg.MaxTorque = Vector3.new(1e6, 1e6, 1e6)
+	flyBg.P = 20000
+	flyBg.D = 1500
+	flyBg.Parent = hrp
+	flyBv = Instance.new("BodyVelocity")
+	flyBv.MaxForce = Vector3.new(1e6, 1e6, 1e6)
+	flyBv.Velocity = Vector3.zero
+	flyBv.Parent = hrp
+	humanoid.PlatformStand = true
+	flyConnection = RunService.Heartbeat:Connect(function()
+		if not flyEnabled or not hrp or not workspace.CurrentCamera then return end
+		local cam = workspace.CurrentCamera
+		flyBg.CFrame = cam.CFrame
+		local moveDir = Vector3.zero
+		if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDir += cam.CFrame.LookVector end
+		if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDir -= cam.CFrame.LookVector end
+		if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveDir -= cam.CFrame.RightVector end
+		if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveDir += cam.CFrame.RightVector end
+		if UserInputService:IsKeyDown(Enum.KeyCode.Space) then moveDir += Vector3.yAxis end
+		if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then moveDir -= Vector3.yAxis end
+		if moveDir.Magnitude > 0.01 then
+			moveDir = moveDir.Unit * flySpeed
+		end
+		flyBv.Velocity = moveDir
+	end)
+	Rayfield:Notify({
+		Title = "Fly ON (Auto Noclip)",
+		Content = "자동 노클립 활성화 • 90도+ 완전 자유비행\nWASD + Space/Shift",
+		Duration = 4
+	})
+end
+-- Spin
+local function toggleSpin(value)
+	spinEnabled = value
+	if spinConn then spinConn:Disconnect() end
+	if value then
+		spinConn = RunService.Heartbeat:Connect(function(dt)
+			if hrp and hrp.Parent then
+				hrp.CFrame = hrp.CFrame * CFrame.Angles(0, math.rad(spinValue * dt * 60), 0)
+			end
+		end)
+	end
+end
+-- Gear 리스트
+local function getGearList()
+	local gears = {}
+	local gearFolder = ReplicatedStorage:FindFirstChild("Gear")
+	if gearFolder then
+		for _, v in gearFolder:GetChildren() do
+			if v:IsA("Tool") then table.insert(gears, v.Name) end
+		end
+	end
+	for _, v in workspace:GetDescendants() do
+		if v:IsA("Tool") and not table.find(gears, v.Name) then
+			table.insert(gears, v.Name)
+		end
+	end
+	return gears
+end
+-- Aimbot 함수
+local function getClosestHead()
+	local closest, dist = nil, math.huge
+	local camPos = workspace.CurrentCamera.CFrame.Position
+	for _, plr in pairs(Players:GetPlayers()) do
+		if plr ~= player and plr.Character and plr.Character:FindFirstChild("Head") and plr.Character:FindFirstChild("Humanoid") and plr.Character.Humanoid.Health > 0 then
+			local head = plr.Character.Head
+			local distToHead = (head.Position - camPos).Magnitude
+			if distToHead < dist then
+				closest = head
+				dist = distToHead
+			end
+		end
+	end
+	return closest
+end
+local function toggleAimbot(value)
+	aimbotEnabled = value
+	Rayfield:Notify({
+		Title = value and "Aimbot ON" or "Aimbot OFF",
+		Content = value and "우클릭(줌) 시 가장 가까운 Head로 즉시 이동" or "기능 종료",
+		Duration = 4
+	})
+end
+-- Aimbot 로직
+RunService.RenderStepped:Connect(function()
+	if aimbotEnabled and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
+		local targetHead = getClosestHead()
+		if targetHead then
+			workspace.CurrentCamera.CFrame = CFrame.new(workspace.CurrentCamera.CFrame.Position, targetHead.Position)
+		end
+	end
+end)
+-- ESP 수정 부분
+local function createESP(plr)
+	if plr == player or espDrawings[plr] then return end
+	local box = Drawing.new("Square")
+	box.Thickness = 2
+	box.Filled = false
+	box.Color = Color3.fromRGB(255, 100, 100)
+	box.Transparency = 1
+	box.Visible = false
+	local name = Drawing.new("Text")
+	name.Size = 14
+	name.Center = true
+	name.Outline = true
+	name.Color = Color3.fromRGB(255, 255, 255)
+	name.Visible = false
+	local healthBarBg = Drawing.new("Line")
+	healthBarBg.Thickness = 8
+	healthBarBg.Color = Color3.fromRGB(0, 0, 0)
+	healthBarBg.Transparency = 1
+	healthBarBg.Visible = false
+	local healthBar = Drawing.new("Line")
+	healthBar.Thickness = 6
+	healthBar.Color = Color3.fromRGB(0, 255, 0)
+	healthBar.Transparency = 1
+	healthBar.Visible = false
+	local healthText = Drawing.new("Text")
+	healthText.Size = 12
+	healthText.Center = true
+	healthText.Outline = true
+	healthText.Color = Color3.fromRGB(255, 255, 255)
+	healthText.Visible = false
+	espDrawings[plr] = {box = box, name = name, healthBarBg = healthBarBg, healthBar = healthBar, healthText = healthText}
+end
+for _, plr in ipairs(Players:GetPlayers()) do
+	if plr ~= player then createESP(plr) end
+end
+Players.PlayerAdded:Connect(function(plr)
+	if plr ~= player then createESP(plr) end
+end)
+Players.PlayerRemoving:Connect(function(plr)
+	if espDrawings[plr] then
+		espDrawings[plr].box:Remove()
+		espDrawings[plr].name:Remove()
+		espDrawings[plr].healthBarBg:Remove()
+		espDrawings[plr].healthBar:Remove()
+		espDrawings[plr].healthText:Remove()
+		espDrawings[plr] = nil
+	end
+end)
+local function updateESP()
+	if not espEnabled then
+		for _, drawings in pairs(espDrawings) do
+			drawings.box.Visible = false
+			drawings.name.Visible = false
+			drawings.healthBarBg.Visible = false
+			drawings.healthBar.Visible = false
+			drawings.healthText.Visible = false
+		end
+		return
+	end
+	local cam = workspace.CurrentCamera
+	for plr, drawings in pairs(espDrawings) do
+		local char = plr.Character
+		if not char then continue end
+		local root = char:FindFirstChild("HumanoidRootPart")
+		local head = char:FindFirstChild("Head")
+		local hum = char:FindFirstChild("Humanoid")
+		if not root or not head or not hum or hum.Health <= 0 then
+			drawings.box.Visible = false
+			drawings.name.Visible = false
+			drawings.healthBarBg.Visible = false
+			drawings.healthBar.Visible = false
+			drawings.healthText.Visible = false
+			continue
+		end
+		local rootPos, onScreen = cam:WorldToViewportPoint(root.Position)
+		if not onScreen or rootPos.Z < 1 then
+			drawings.box.Visible = false
+			drawings.name.Visible = false
+			drawings.healthBarBg.Visible = false
+			drawings.healthBar.Visible = false
+			drawings.healthText.Visible = false
+			continue
+		end
+		local headPos = cam:WorldToViewportPoint(head.Position + Vector3.new(0, 0.8, 0))
+		local legPos = cam:WorldToViewportPoint(root.Position - Vector3.new(0, 4, 0))
+		local height = math.abs(headPos.Y - legPos.Y) * 1.1
+		local width = height * 0.6
+		drawings.box.Size = Vector2.new(width, height)
+		drawings.box.Position = Vector2.new(rootPos.X - width / 2, rootPos.Y - height / 2)
+		drawings.box.Visible = true
+		local dist = math.floor((hrp.Position - root.Position).Magnitude)
+		drawings.name.Text = plr.Name .. " [" .. dist .. "m]"
+		drawings.name.Position = Vector2.new(rootPos.X, drawings.box.Position.Y - 18)
+		drawings.name.Visible = true
+		local healthPct = hum.Health / hum.MaxHealth
+		local barHeight = height * healthPct
+		drawings.healthBarBg.From = Vector2.new(drawings.box.Position.X + width + 8, drawings.box.Position.Y)
+		drawings.healthBarBg.To = Vector2.new(drawings.box.Position.X + width + 8, drawings.box.Position.Y + height)
+		drawings.healthBarBg.Visible = true
+		drawings.healthBar.From = Vector2.new(drawings.box.Position.X + width + 8, drawings.box.Position.Y + height - barHeight)
+		drawings.healthBar.To = Vector2.new(drawings.box.Position.X + width + 8, drawings.box.Position.Y + height)
+		drawings.healthBar.Color = Color3.fromHSV(healthPct * 0.3, 1, 1)
+		drawings.healthBar.Visible = true
+		local midY = drawings.box.Position.Y + height / 2 - 6
+		drawings.healthText.Text = math.floor(hum.Health) .. "/" .. math.floor(hum.MaxHealth)
+		drawings.healthText.Position = Vector2.new(drawings.box.Position.X + width + 8, midY)
+		drawings.healthText.Visible = true
+	end
+end
+RunService.RenderStepped:Connect(function()
+	if espEnabled then
+		updateESP()
+	end
+end)
+-- UI 탭들 (Flag 추가 + 저장 버튼)
+local MainTab = Window:CreateTab("MAIN", nil)
+MainTab:CreateSlider({
+	Name = "Walk Speed",
+	Range = {16, 1500},
+	Increment = 1,
+	Suffix = " Speed",
+	CurrentValue = 16,
+	Flag = "WalkSpeed",
+	Callback = function(v) speedValue = v if speedEnabled then humanoid.WalkSpeed = v end end
+})
+MainTab:CreateToggle({
+	Name = "Speed On/Off",
+	CurrentValue = false,
+	Flag = "SpeedToggle",
+	Callback = function(v) speedEnabled = v humanoid.WalkSpeed = v and speedValue or 16 end
+})
+MainTab:CreateSlider({
+	Name = "Jump Power",
+	Range = {50, 1500},
+	Increment = 1,
+	Suffix = " Jump",
+	CurrentValue = 50,
+	Flag = "JumpPower",
+	Callback = function(v) jumpValue = v if jumpEnabled then humanoid.JumpPower = v end end
+})
+MainTab:CreateToggle({
+	Name = "Jump On/Off",
+	CurrentValue = false,
+	Flag = "JumpToggle",
+	Callback = function(v) jumpEnabled = v
+		if v then
+			humanoid.UseJumpPower = true
+			humanoid.JumpPower = jumpValue
+		else
+			humanoid.UseJumpPower = false
+			humanoid.JumpHeight = 7.2
+		end
+	end
+})
+MainTab:CreateToggle({
+	Name = "Infinite Jump",
+	CurrentValue = false,
+	Flag = "InfJumpToggle",
+	Callback = toggleInfJump
+})
+MainTab:CreateToggle({
+	Name = "Noclip",
+	CurrentValue = false,
+	Flag = "NoclipToggle",
+	Callback = toggleNoclip
+})
+local CheaterTab = Window:CreateTab("Cheater", nil)
+CheaterTab:CreateSlider({
+	Name = "Fly Speed",
+	Range = {10, 10000},
+	Increment = 5,
+	Suffix = " Speed",
+	CurrentValue = 50,
+	Flag = "FlySpeed",
+	Callback = function(v) flySpeed = v Rayfield:Notify({Title="Fly Speed", Content=v.." 설정됨", Duration=1.5}) end
+})
+CheaterTab:CreateToggle({
+	Name = "Fly On/Off",
+	CurrentValue = false,
+	Flag = "FlyToggle",
+	Callback = toggleFly
+})
+CheaterTab:CreateSlider({
+	Name = "Spin Speed",
+	Range = {0, 5000},
+	Increment = 1,
+	Suffix = " RPM",
+	CurrentValue = 0,
+	Flag = "SpinSpeed",
+	Callback = function(v) spinValue = v end
+})
+CheaterTab:CreateToggle({
+	Name = "Spin Toggle",
+	CurrentValue = false,
+	Flag = "SpinToggle",
+	Callback = toggleSpin
+})
+CheaterTab:CreateToggle({
+	Name = "Aimbot On/Off",
+	CurrentValue = false,
+	Flag = "AimbotToggle",
+	Callback = toggleAimbot
+})
+-- 설정 저장/로드 버튼 (에러 방지)
+CheaterTab:CreateButton({
+	Name = "현재 설정 저장",
+	Callback = function()
+		local success, err = pcall(function()
+			Rayfield:SaveConfiguration()
+		end)
+		if success then
+			Rayfield:Notify({
+				Title = "저장 성공",
+				Content = "현재 설정이 저장됐어요!\n재접속 시 자동 적용됩니다.",
+				Duration = 5
+			})
+		else
+			Rayfield:Notify({
+				Title = "저장 실패",
+				Content = "Executor가 파일 저장을 지원하지 않아요.\n토글/슬라이더 변경만 해도 자동 저장될 수 있으니 재접속 테스트해보세요.",
+				Duration = 8
+			})
+		end
+	end
+})
+CheaterTab:CreateButton({
+	Name = "저장된 설정 불러오기",
+	Callback = function()
+		local success, err = pcall(function()
+			Rayfield:LoadConfiguration()
+		end)
+		if success then
+			Rayfield:Notify({
+				Title = "불러오기 성공",
+				Content = "저장된 설정 적용 완료!",
+				Duration = 5
+			})
+		else
+			Rayfield:Notify({
+				Title = "불러오기 실패",
+				Content = "에러: " .. tostring(err or "알 수 없음"),
+				Duration = 5
+			})
+		end
+	end
+})
+local VisualsTab = Window:CreateTab("Visuals", nil)
+VisualsTab:CreateToggle({
+	Name = "ESP",
+	CurrentValue = false,
+	Flag = "ESPToggle",
+	Callback = function(v)
+		espEnabled = v
+		if not v then
+			for _, d in pairs(espDrawings) do
+				d.box.Visible = false
+				d.name.Visible = false
+				d.healthBarBg.Visible = false
+				d.healthBar.Visible = false
+				d.healthText.Visible = false
+			end
+		end
+		Rayfield:Notify({Title = v and "ESP ON" or "ESP OFF", Duration = 2})
+	end
+})
+local ToolTab = Window:CreateTab("Spawn Tool", nil)
+local gearOptions = getGearList()
+ToolTab:CreateDropdown({
+	Name = "Tool list",
+	Options = gearOptions,
+	CurrentOption = {""},
+	Flag = "SelectedTool",
+	Callback = function(opt) selectedTool = opt[1] Rayfield:Notify({Title="선택", Content="Tool: "..(selectedTool or "없음"), Duration=2}) end
+})
+ToolTab:CreateButton({Name = "Refresh Tool List", Callback = function()
+	gearOptions = getGearList()
+	Rayfield:Notify({Title="Refreshed", Content=#gearOptions.." tools found!", Duration=3})
+end})
+ToolTab:CreateButton({Name = "Tool Spawn", Callback = function()
+	if not selectedTool or selectedTool == "" then
+		Rayfield:Notify({Title="Error", Content="Tool 먼저 선택하세요!", Duration=3}) return
+	end
+	local tool
+	local gearFolder = ReplicatedStorage:FindFirstChild("Gear")
+	if gearFolder then tool = gearFolder:FindFirstChild(selectedTool) end
+	if not tool then
+		for _, v in workspace:GetDescendants() do
+			if v:IsA("Tool") and v.Name == selectedTool then tool = v break end
+		end
+	end
+	if tool then
+		tool:Clone().Parent = player.Backpack
+		Rayfield:Notify({Title="Success", Content=selectedTool.." 소환됨!", Duration=2})
+	else
+		Rayfield:Notify({Title="Error", Content="Tool 찾을 수 없음!", Duration=3})
+	end
+end})
+Rayfield:Notify({
+	Title = "Loaded! v1.9.5",
+	Content = "만능 스크립트 로드 완료!",
+	Duration = 6,
+	Image = 4483362458
+})
